@@ -1,0 +1,2536 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040507" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>GRIM OBD-II // Автодиагностика ELM327</title>
+  <style>
+    :root {
+      --bg-void: #040507;
+      --glass-bg: rgba(12, 14, 19, 0.64);
+      --glass-bg-strong: rgba(10, 12, 16, 0.84);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-border-hover: rgba(255, 255, 255, 0.36);
+      --text-main: #f3f5f8;
+      --text-muted: #9aa3b2;
+      --accent-blood: #d92638;
+      --accent-blood-glow: rgba(217, 38, 56, 0.55);
+      --accent-ice: #6fd3ff;
+      --accent-warn: #f59e0b;
+      --accent-ok: #22c55e;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-glass: 0 18px 50px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background: var(--bg-void);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+
+    #bg-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #171b22 0%, #07080b 55%, #020203 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #bg-media-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: filter 0.85s ease, transform 0.75s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.85s ease;
+      will-change: transform, filter;
+    }
+
+    #bg-stage.blurred #bg-media-wrap {
+      filter: blur(12px) brightness(0.32) contrast(1.12);
+      transform: scale(1.06);
+    }
+
+    #bg-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 25%, rgba(0, 0, 0, 0.78) 92%),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, transparent 18%, transparent 80%, rgba(0, 0, 0, 0.75) 100%);
+    }
+
+    #custom-bg-img {
+      display: none;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 48%;
+      transform-origin: 50% 57%;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    #svg-skull {
+      width: min(98vw, 660px);
+      height: min(96dvh, 920px);
+      max-height: 100dvh;
+      filter: drop-shadow(0 0 45px rgba(0, 0, 0, 0.95));
+      user-select: none;
+      pointer-events: none;
+      transform-origin: 50% 57%;
+    }
+
+    #skull-jaw {
+      transform-origin: 300px 495px;
+      will-change: transform;
+    }
+
+    @keyframes jaw-bite {
+      0%   { transform: translateY(0) scaleY(1); }
+      28%  { transform: translateY(62px) scaleY(1.06) rotate(-1.2deg); }
+      45%  { transform: translateY(68px) scaleY(1.08) rotate(0.8deg); }
+      68%  { transform: translateY(-6px) scaleY(0.98); }
+      82%  { transform: translateY(2px); }
+      100% { transform: translateY(0); }
+    }
+
+    @keyframes skull-lunge {
+      0%   { transform: scale(1); }
+      35%  { transform: scale(1.08); }
+      68%  { transform: scale(1.24); }
+      100% { transform: scale(1.05); }
+    }
+
+    @keyframes custom-teeth-zoom {
+      0%   { transform: scale(1); }
+      35%  { transform: scale(1.16); }
+      68%  { transform: scale(1.72); }
+      100% { transform: scale(1.22); }
+    }
+
+    @keyframes screen-shake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      15% { transform: translate(-11px, 7px) rotate(-1.1deg); }
+      30% { transform: translate(12px, -9px) rotate(1.1deg); }
+      45% { transform: translate(-9px, -6px) rotate(-0.7deg); }
+      60% { transform: translate(8px, 8px) rotate(0.8deg); }
+      75% { transform: translate(-5px, 4px) rotate(-0.4deg); }
+      90% { transform: translate(4px, -3px) rotate(0.2deg); }
+    }
+
+    @keyframes impact-flash {
+      0%   { opacity: 0; }
+      20%  { opacity: 0.72; }
+      100% { opacity: 0; }
+    }
+
+    .anim-jaw-bite #skull-jaw {
+      animation: jaw-bite 0.34s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+    }
+    .anim-jaw-bite #svg-skull {
+      animation: skull-lunge 0.38s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+    }
+    .anim-custom-zoom #custom-bg-img {
+      animation: custom-teeth-zoom 0.42s cubic-bezier(0.18, 0.9, 0.22, 1) forwards;
+    }
+    body.shaking {
+      animation: screen-shake 0.36s ease-out;
+    }
+
+    #impact-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 57%, rgba(255, 45, 65, 0.42), rgba(0, 0, 0, 0.9) 70%);
+    }
+    #impact-overlay.flash {
+      animation: impact-flash 0.4s ease-out forwards;
+    }
+
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+    #start-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    #top-upload-bar {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .subtle-upload-btn {
+      background: rgba(15, 18, 24, 0.44);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.62);
+      font-size: 12px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .subtle-upload-btn:hover {
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.34);
+      background: rgba(20, 24, 32, 0.76);
+    }
+
+    #btn-reset-bg {
+      display: none;
+      padding: 7px 11px;
+    }
+
+    #btn-launch {
+      position: fixed;
+      left: 50%;
+      top: 57%;
+      transform: translate(-50%, -50%);
+      z-index: 25;
+      padding: 18px 48px;
+      font-size: clamp(20px, 3.2vw, 28px);
+      font-weight: 900;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      color: #ffffff;
+      background: rgba(18, 20, 28, 0.46);
+      backdrop-filter: blur(14px) saturate(140%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 18px;
+      box-shadow:
+        0 12px 40px rgba(0, 0, 0, 0.75),
+        0 0 28px rgba(217, 38, 56, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+    }
+
+    #btn-launch:hover {
+      transform: translate(-50%, -50%) scale(1.04);
+      border-color: rgba(255, 110, 120, 0.65);
+      background: rgba(35, 14, 20, 0.58);
+      box-shadow:
+        0 16px 48px rgba(0, 0, 0, 0.85),
+        0 0 42px rgba(217, 38, 56, 0.48),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    #btn-launch:active {
+      transform: translate(-50%, -50%) scale(0.94);
+    }
+
+    #taunt-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.65);
+      transition: opacity 0.14s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      padding: 20px;
+      text-align: center;
+    }
+    #taunt-overlay.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+    #taunt-text {
+      font-size: clamp(38px, 8.5vw, 92px);
+      font-weight: 950;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: #ff2b40;
+      text-shadow:
+        0 0 25px rgba(255, 30, 50, 0.85),
+        0 6px 24px rgba(0, 0, 0, 0.98),
+        2px 2px 0 #000,
+        -2px -2px 0 #000;
+      line-height: 1.05;
+    }
+
+    #app-workspace {
+      position: relative;
+      z-index: 10;
+      min-height: 100dvh;
+      display: none;
+      flex-direction: column;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+      opacity: 0;
+      transition: opacity 0.55s ease;
+    }
+    #app-workspace.visible {
+      display: flex;
+    }
+    #app-workspace.fade-in {
+      opacity: 1;
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-glass);
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--text-main);
+      border-radius: var(--radius-md);
+      min-height: 44px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.18s ease;
+    }
+    .glass-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: var(--glass-border-hover);
+      transform: translateY(-1px);
+    }
+    .glass-btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+    .glass-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .glass-btn.primary {
+      background: rgba(217, 38, 56, 0.28);
+      border-color: rgba(255, 90, 105, 0.58);
+    }
+    .glass-btn.primary:hover:not(:disabled) {
+      background: rgba(217, 38, 56, 0.45);
+      box-shadow: 0 0 22px rgba(217, 38, 56, 0.35);
+    }
+    .glass-btn.ice {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(111, 211, 255, 0.45);
+    }
+    .glass-btn.ice:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.3);
+    }
+    .glass-btn.danger {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #ffd5d5;
+    }
+
+    .header-bar {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(217, 38, 56, 0.38), rgba(20, 24, 32, 0.88));
+      border: 1px solid rgba(255, 90, 105, 0.48);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 16px;
+      color: #fff;
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
+    .brand-title h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+    .brand-title p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .conn-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .baud-select {
+      min-height: 44px;
+      background: rgba(10, 12, 18, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--text-main);
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+    }
+
+    .status-pill {
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 12px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .status-pill span.lbl {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-muted);
+    }
+    .status-pill strong.val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+      flex-shrink: 0;
+    }
+    .dot.ok { background: var(--accent-ok); box-shadow: 0 0 10px var(--accent-ok); }
+    .dot.warn { background: var(--accent-warn); box-shadow: 0 0 10px var(--accent-warn); animation: pulse-dot 1s infinite; }
+    .dot.err { background: var(--accent-blood); box-shadow: 0 0 10px var(--accent-blood); }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      gap: 10px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent-blood), #ff6b7a);
+      transition: width 0.25s ease;
+    }
+
+    .proto-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .proto-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+    .proto-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: var(--text-muted);
+      border-radius: 8px;
+      min-height: 34px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .proto-chip:hover {
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.36);
+    }
+    .proto-chip.active {
+      background: rgba(217, 38, 56, 0.32);
+      border-color: rgba(255, 90, 105, 0.72);
+      color: #fff;
+    }
+
+    .tabs-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1 1 160px;
+      min-height: 48px;
+      padding: 12px 16px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      color: var(--text-muted);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .tab-btn:hover {
+      color: #fff;
+      border-color: var(--glass-border-hover);
+    }
+    .tab-btn.active {
+      background: rgba(217, 38, 56, 0.26);
+      border-color: rgba(255, 95, 110, 0.68);
+      color: #fff;
+      box-shadow: 0 8px 26px rgba(217, 38, 56, 0.22);
+    }
+
+    .tab-badge {
+      background: rgba(255, 255, 255, 0.15);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+
+    .tab-panel {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .tab-panel.active {
+      display: flex;
+    }
+
+    .panel-toolbar {
+      padding: 13px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .dtc-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    .dtc-card {
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-left: 4px solid var(--accent-blood);
+    }
+    .dtc-card.pending { border-left-color: var(--accent-warn); }
+    .dtc-card.permanent { border-left-color: #a855f7; }
+
+    .dtc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dtc-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 21px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #fff;
+    }
+    .dtc-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      background: rgba(217, 38, 56, 0.25);
+      border: 1px solid rgba(255, 95, 110, 0.45);
+      color: #ffd5da;
+    }
+    .dtc-tag.pending {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+    }
+    .dtc-tag.permanent {
+      background: rgba(168, 85, 247, 0.22);
+      border-color: rgba(168, 85, 247, 0.5);
+      color: #e9d5ff;
+    }
+    .dtc-sys {
+      font-size: 12px;
+      color: var(--accent-ice);
+      font-weight: 600;
+    }
+    .dtc-desc {
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--text-main);
+    }
+    .dtc-cause {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 7px;
+    }
+
+    .empty-state {
+      padding: 32px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+    .empty-state strong {
+      display: block;
+      font-size: 18px;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+
+    .pid-selector {
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pid-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s ease;
+    }
+    .pid-toggle.active {
+      background: rgba(111, 211, 255, 0.16);
+      border-color: rgba(111, 211, 255, 0.55);
+      color: #fff;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 12px;
+    }
+    .metric-card {
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+    .metric-name {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .metric-pid {
+      font-family: monospace;
+      font-size: 11px;
+      opacity: 0.65;
+    }
+    .metric-val-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .metric-val {
+      font-size: 32px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.5px;
+    }
+    .metric-unit {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .metric-bar-bg {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .metric-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #ef4444);
+      transition: width 0.2s ease;
+    }
+
+    .search-box {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 15px;
+      color: #fff;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+    .search-box:focus {
+      border-color: var(--accent-ice);
+    }
+
+    .bottom-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .log-box {
+      padding: 12px 14px;
+    }
+    .log-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      min-height: 28px;
+    }
+    #raw-log {
+      display: none;
+      margin-top: 10px;
+      max-height: 180px;
+      overflow-y: auto;
+      background: rgba(0, 0, 0, 0.54);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+    #raw-log.open {
+      display: block;
+    }
+
+    .dev-section {
+      padding: 13px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .dev-section strong {
+      color: #fff;
+    }
+
+    .app-footer {
+      margin-top: 12px;
+      padding: 12px 16px;
+      text-align: center;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.78);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.74);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      max-width: 460px;
+      width: 100%;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-card h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+    .modal-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    @media (orientation: landscape) and (max-height: 760px) {
+      #custom-bg-img {
+        object-position: center 52%;
+      }
+      #app-workspace {
+        padding: 10px 14px 14px;
+      }
+      .header-bar {
+        padding: 10px 14px;
+        gap: 9px;
+        margin-bottom: 10px;
+      }
+      .status-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .proto-bar {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        padding-bottom: 2px;
+      }
+      .proto-chip {
+        flex-shrink: 0;
+      }
+      .tabs-nav {
+        margin-bottom: 10px;
+      }
+      .metrics-grid {
+        grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+        gap: 10px;
+      }
+      .metric-val {
+        font-size: 28px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      #app-workspace { padding: 10px 10px 18px; }
+      #btn-launch { padding: 15px 34px; letter-spacing: 3px; }
+      .header-bar { padding: 12px; }
+      .conn-actions { width: 100%; }
+      .conn-actions > * { flex: 1 1 auto; }
+      .dtc-list { grid-template-columns: 1fr; }
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metric-val { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="bg-stage">
+    <div id="bg-media-wrap">
+      <img id="custom-bg-img" alt="Пользовательский череп" />
+
+      <svg id="svg-skull" viewBox="0 0 600 900" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <radialGradient id="hoodGrad" cx="50%" cy="35%" r="65%">
+            <stop offset="0%" stop-color="#2a303a" />
+            <stop offset="55%" stop-color="#12151b" />
+            <stop offset="100%" stop-color="#030406" />
+          </radialGradient>
+          <radialGradient id="boneGrad" cx="50%" cy="38%" r="55%">
+            <stop offset="0%" stop-color="#9aa1a8" />
+            <stop offset="48%" stop-color="#5d636b" />
+            <stop offset="85%" stop-color="#292d33" />
+            <stop offset="100%" stop-color="#0e1014" />
+          </radialGradient>
+          <radialGradient id="eyeSocket" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stop-color="#000000" />
+            <stop offset="75%" stop-color="#050608" />
+            <stop offset="100%" stop-color="#1c2026" />
+          </radialGradient>
+          <radialGradient id="eerieIris" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#d8e3ec" stop-opacity="0.95" />
+            <stop offset="40%" stop-color="#697a89" stop-opacity="0.7" />
+            <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="toothGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7c7566" />
+            <stop offset="45%" stop-color="#a8a08e" />
+            <stop offset="100%" stop-color="#4e473c" />
+          </linearGradient>
+        </defs>
+
+        <path d="M40 900 C35 610 55 320 115 170 C165 55 245 25 300 25 C355 25 435 55 485 170 C545 320 565 610 560 900 Z" fill="url(#hoodGrad)" />
+        <path d="M105 900 C95 650 110 380 155 215 C195 95 250 65 300 65 C350 65 405 95 445 215 C490 380 505 650 495 900 Z" fill="#07080b" />
+        <path d="M120 260 Q140 520 125 890" stroke="#242933" stroke-width="5" fill="none" opacity="0.55" />
+        <path d="M480 260 Q460 520 475 890" stroke="#242933" stroke-width="5" fill="none" opacity="0.55" />
+        <path d="M150 670 Q300 760 450 670" stroke="#1d222b" stroke-width="14" fill="none" opacity="0.7" />
+        <path d="M135 745 Q300 845 465 745" stroke="#151920" stroke-width="16" fill="none" opacity="0.8" />
+
+        <path d="M210 470 L390 470 L385 620 Q300 660 215 620 Z" fill="#020203" />
+
+        <g id="skull-jaw">
+          <path d="M202 485 L220 595 Q255 648 300 652 Q345 648 380 595 L398 485 L370 495 L358 552 Q300 568 242 552 L230 495 Z"
+                fill="url(#boneGrad)" stroke="#1a1d22" stroke-width="3" />
+          <path d="M268 582 Q300 600 332 582" stroke="#1c1f24" stroke-width="4" fill="none" opacity="0.75" />
+          <path d="M300 595 L297 645" stroke="#14171c" stroke-width="2" opacity="0.65" />
+          <g fill="url(#toothGrad)" stroke="#171410" stroke-width="1.6">
+            <rect x="236" y="514" width="13" height="27" rx="3" />
+            <rect x="250" y="516" width="13" height="29" rx="3" />
+            <rect x="264" y="518" width="13" height="30" rx="3" />
+            <rect x="278" y="519" width="11" height="31" rx="3" />
+            <rect x="290" y="520" width="10" height="31" rx="3" />
+            <rect x="301" y="520" width="10" height="31" rx="3" />
+            <rect x="312" y="519" width="11" height="31" rx="3" />
+            <rect x="324" y="518" width="13" height="30" rx="3" />
+            <rect x="338" y="516" width="13" height="29" rx="3" />
+            <rect x="352" y="514" width="13" height="27" rx="3" />
+          </g>
+        </g>
+
+        <g id="skull-cranium">
+          <path d="M172 295 C165 180 220 112 300 112 C380 112 435 180 428 295 C438 338 432 385 405 422 L386 488 Q300 506 214 488 L195 422 C168 385 162 338 172 295 Z"
+                fill="url(#boneGrad)" stroke="#181b20" stroke-width="3" />
+
+          <path d="M192 380 Q222 410 218 455" stroke="#13161b" stroke-width="9" fill="none" opacity="0.65" stroke-linecap="round" />
+          <path d="M408 380 Q378 410 382 455" stroke="#13161b" stroke-width="9" fill="none" opacity="0.65" stroke-linecap="round" />
+
+          <path d="M242 156 L256 196 L248 220" stroke="#1b1e23" stroke-width="2.5" fill="none" opacity="0.7" />
+          <path d="M352 170 L338 202 L346 218" stroke="#1b1e23" stroke-width="2" fill="none" opacity="0.6" />
+          <path d="M298 135 L302 182" stroke="#1b1e23" stroke-width="1.8" fill="none" opacity="0.45" />
+
+          <path d="M188 282 Q238 265 288 302 L312 302 Q362 265 412 282 Q362 298 312 316 L288 316 Q238 298 188 282 Z"
+                fill="#20242b" opacity="0.82" />
+
+          <path d="M198 320 C205 286 255 282 282 315 C284 352 260 375 224 370 C198 364 194 342 198 320 Z" fill="url(#eyeSocket)" />
+          <path d="M402 320 C395 286 345 282 318 315 C316 352 340 375 376 370 C402 364 406 342 402 320 Z" fill="url(#eyeSocket)" />
+
+          <circle cx="242" cy="328" r="15" fill="url(#eerieIris)" />
+          <circle cx="242" cy="328" r="4.2" fill="#050608" />
+          <circle cx="358" cy="328" r="15" fill="url(#eerieIris)" />
+          <circle cx="358" cy="328" r="4.2" fill="#050608" />
+
+          <path d="M300 356 C284 385 274 415 284 428 C292 434 297 422 300 412 C303 422 308 434 316 428 C326 415 316 385 300 356 Z"
+                fill="#040507" stroke="#22262d" stroke-width="2" />
+          <path d="M300 368 L300 416" stroke="#3c424b" stroke-width="2.5" />
+
+          <g fill="url(#toothGrad)" stroke="#171410" stroke-width="1.6">
+            <rect x="228" y="482" width="13" height="29" rx="3" />
+            <rect x="242" y="484" width="13" height="32" rx="3" />
+            <rect x="256" y="486" width="14" height="34" rx="3" />
+            <rect x="271" y="487" width="14" height="36" rx="3" />
+            <rect x="286" y="488" width="13" height="37" rx="3" />
+            <rect x="301" y="488" width="13" height="37" rx="3" />
+            <rect x="315" y="487" width="14" height="36" rx="3" />
+            <rect x="330" y="486" width="14" height="34" rx="3" />
+            <rect x="345" y="484" width="13" height="32" rx="3" />
+            <rect x="359" y="482" width="13" height="29" rx="3" />
+          </g>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div id="bg-vignette"></div>
+  <div id="impact-overlay"></div>
+
+  <div id="start-screen">
+    <div id="top-upload-bar">
+      <label for="bg-file-input" class="subtle-upload-btn">Загрузить свой фон/череп</label>
+      <input id="bg-file-input" type="file" accept="image/*" hidden />
+      <button id="btn-reset-bg" class="subtle-upload-btn" title="Вернуть стандартный череп">Сбросить</button>
+    </div>
+
+    <button id="btn-launch">ЗАПУСК</button>
+  </div>
+
+  <div id="taunt-overlay">
+    <div id="taunt-text">А, обосрался?</div>
+  </div>
+
+  <main id="app-workspace">
+    <header class="glass-card header-bar">
+      <div class="header-top">
+        <div class="brand-title">
+          <div class="brand-badge">OBD</div>
+          <div>
+            <h1>GRIM OBD-II DIAGNOSTIC</h1>
+            <p>Автопоиск ЭБУ (1996–2026+) • Телефон / Андроид-магнитола / ПК</p>
+          </div>
+        </div>
+
+        <div class="conn-actions">
+          <select id="serial-baud" class="baud-select" title="Скорость COM/USB порта ELM327">
+            <option value="auto">USB: Авто</option>
+            <option value="38400">38400</option>
+            <option value="115200">115200</option>
+            <option value="9600">9600</option>
+          </select>
+          <button id="btn-conn-usb" class="glass-btn ice">USB / COM</button>
+          <button id="btn-conn-ble" class="glass-btn ice">Bluetooth BLE</button>
+          <button id="btn-conn-demo" class="glass-btn primary">Демо-режим</button>
+          <button id="btn-fullscreen" class="glass-btn" title="Во весь экран (удобно на магнитоле)">⛶ Экран</button>
+          <button id="btn-disconnect" class="glass-btn danger" style="display:none;">Отключить</button>
+        </div>
+      </div>
+
+      <div class="status-grid">
+        <div class="status-pill">
+          <span class="lbl">Статус связи</span>
+          <strong class="val"><span id="dot-conn" class="dot"></span><span id="txt-conn">Ожидание адаптера</span></strong>
+        </div>
+        <div class="status-pill">
+          <span class="lbl">Протокол ЭБУ</span>
+          <strong class="val" id="txt-proto">—</strong>
+        </div>
+        <div class="status-pill">
+          <span class="lbl">Адаптер / Транспорт</span>
+          <strong class="val" id="txt-adapter">—</strong>
+        </div>
+        <div class="status-pill">
+          <span class="lbl">Отклик / Скорость</span>
+          <strong class="val" id="txt-latency">—</strong>
+        </div>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span id="txt-progress-label">Готов к автоподключению без выбора марки авто</span>
+          <span id="txt-progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="proto-bar">
+        <span class="proto-label">Протокол (1 клик):</span>
+        <button class="proto-chip active" data-sp="0">Авто (ATSP0)</button>
+        <button class="proto-chip" data-sp="6">CAN 11/500</button>
+        <button class="proto-chip" data-sp="7">CAN 29/500</button>
+        <button class="proto-chip" data-sp="8">CAN 11/250</button>
+        <button class="proto-chip" data-sp="9">CAN 29/250</button>
+        <button class="proto-chip" data-sp="5">KWP Fast</button>
+        <button class="proto-chip" data-sp="4">KWP 5-baud</button>
+        <button class="proto-chip" data-sp="3">ISO 9141-2</button>
+        <button class="proto-chip" data-sp="1">J1850 PWM</button>
+        <button class="proto-chip" data-sp="2">J1850 VPW</button>
+      </div>
+    </header>
+
+    <nav class="tabs-nav">
+      <button class="tab-btn active" data-tab="diag">
+        Диагностика <span id="badge-dtc-count" class="tab-badge">0</span>
+      </button>
+      <button class="tab-btn" data-tab="live">
+        Показания <span id="badge-pid-count" class="tab-badge">0</span>
+      </button>
+      <button class="tab-btn" data-tab="ref">
+        Справочник кодов
+      </button>
+    </nav>
+
+    <section id="tab-diag" class="tab-panel active">
+      <div class="glass-card panel-toolbar">
+        <div>
+          <strong style="font-size:15px;">Чтение кодов неисправностей (Mode 03 / 07 / 0A)</strong>
+          <div id="txt-scan-summary" style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+            Подключите адаптер или запустите Демо-режим для автоматического сканирования
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button id="btn-rescan" class="glass-btn primary" disabled>Быстрый повторный скан</button>
+          <button id="btn-clear-dtc" class="glass-btn danger" disabled>Сбросить Check Engine (Mode 04)</button>
+        </div>
+      </div>
+
+      <div id="dtc-container" class="dtc-list">
+        <div class="glass-card empty-state" style="grid-column: 1 / -1;">
+          <strong>ЭБУ ещё не опрошен</strong>
+          Нажмите «USB / COM», «Bluetooth BLE» или «Демо-режим» сверху — поиск протокола и скан ошибок запустятся автоматически.
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-live" class="tab-panel">
+      <div class="glass-card panel-toolbar">
+        <div>
+          <strong style="font-size:15px;">Быстрые живые параметры ЭБУ</strong>
+          <div id="txt-pid-support" style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+            Опрос только выбранных и поддерживаемых PID (0100 / 0120 / 0140)
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btn-toggle-poll" class="glass-btn ice" disabled>Старт опроса</button>
+        </div>
+      </div>
+
+      <div class="glass-card pid-selector" id="pid-selector-bar"></div>
+      <div class="metrics-grid" id="metrics-grid"></div>
+    </section>
+
+    <section id="tab-ref" class="tab-panel">
+      <div class="glass-card" style="padding:14px 16px; display:flex; flex-direction:column; gap:10px;">
+        <input id="ref-search" class="search-box" type="text" placeholder="Поиск по коду (P0300, P0700, U0100) или симптомам (троит, пинается АКПП, лямбда, ABS)..." />
+        <div id="ref-count" style="font-size:12px; color:var(--text-muted);"></div>
+      </div>
+      <div id="ref-results" class="dtc-list"></div>
+    </section>
+
+    <div class="bottom-grid">
+      <div class="glass-card log-box">
+        <div class="log-head" id="btn-toggle-log">
+          <span>RAW-терминал ELM327 (для отладки адаптера)</span>
+          <span id="log-chevron">Развернуть ▼</span>
+        </div>
+        <pre id="raw-log"></pre>
+      </div>
+
+      <section class="glass-card dev-section">
+        <div>
+          <strong>Информация о разработчике:</strong> Разработчик: Петр Крижанський
+        </div>
+        <div>
+          Движок: Fast Auto-OBD II (ATSP0–ATSP9, ATST19, Mode 01/03/04/07/0A)
+        </div>
+      </section>
+    </div>
+
+    <footer class="app-footer">
+      Разработчик: Петр Крижанський
+    </footer>
+  </main>
+
+  <div id="modal-clear" class="modal-backdrop">
+    <div class="glass-card modal-card">
+      <h3>Сбросить Check Engine (Mode 04)?</h3>
+      <p>
+        Команда <code>04</code> удалит активные и отложенные коды ошибок, погасит лампу Check Engine и сбросит адаптации/мониторы готовности ЭБУ. Перед сбросом убедитесь, что зажигание включено (двигатель лучше заглушить).
+      </p>
+      <div class="modal-actions">
+        <button id="btn-cancel-clear" class="glass-btn">Отмена</button>
+        <button id="btn-confirm-clear" class="glass-btn danger">Да, сбросить (04)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const DTC_DB = {
+        P0010: ["Позиционирование распредвала (впуск, Банк 1) — обрыв/КЗ цепи клапана VVT", "Клапан фазорегулятора OCV, проводка, низкое давление или загрязнение масла."],
+        P0011: ["Слишком ранний угол распредвала (впуск, Банк 1)", "Заклинивший клапан VVT, растянутая цепь ГРМ, грязное масло."],
+        P0014: ["Слишком ранний угол распредвала (выпуск, Банк 1)", "Клапан VVT выпуска, муфта фазовращателя, давление масла."],
+        P0016: ["Рассинхронизация датчиков коленвала и распредвала (Банк 1)", "Растяжение цепи/перескок ремня ГРМ, неисправность ДПКВ/ДПРВ."],
+        P0030: ["Цепь подогрева датчика кислорода (Банк 1, Датчик 1)", "Сгорел нагреватель первой лямбды, обрыв провода, предохранитель."],
+        P0036: ["Цепь подогрева датчика кислорода (Банк 1, Датчик 2)", "Неисправен задний лямбда-зонд или его проводка под днищем."],
+        P0100: ["Неисправность цепи датчика массового расхода воздуха (ДМРВ/MAF)", "Обрыв/КЗ проводки, загрязнён или умер сам ДМРВ."],
+        P0101: ["Выход сигнала ДМРВ (MAF) за допустимые пределы", "Подсос воздуха после ДМРВ, грязный чувствительный элемент, забитый фильтр."],
+        P0102: ["Низкий уровень сигнала ДМРВ (MAF)", "Обрыв сигнального провода, нет питания датчика, выход ДМРВ из строя."],
+        P0105: ["Неисправность цепи датчика абсолютного давления (MAP)", "Датчик ДАД, вакуумная трубка или разъём."],
+        P0106: ["Неверный диапазон/характеристика датчика MAP", "Подсос во впуске, забитый шланг MAP, нагар на датчике."],
+        P0110: ["Неисправность датчика температуры всасываемого воздуха (IAT)", "Обрыв цепи датчика IAT (часто встроен в MAF/MAP)."],
+        P0113: ["Высокий уровень сигнала датчика температуры воздуха (IAT)", "Обрыв массы/сигнала датчика или снятая фишка (-40 °C)."],
+        P0115: ["Неисправность цепи датчика температуры охлаждающей жидкости (ДТОЖ)", "Обрыв/КЗ в цепи датчика ОЖ, окисленный разъём."],
+        P0117: ["Низкий уровень сигнала ДТОЖ (перегрев по датчику)", "КЗ сигнального провода на массу или пробитый датчик."],
+        P0118: ["Высокий уровень сигнала ДТОЖ (-40 °C)", "Обрыв провода или снятый разъём датчика температуры ОЖ."],
+        P0120: ["Неисправность цепи датчика положения дроссельной заслонки (ДПДЗ)", "Износ дорожек ДПДЗ, плохой контакт разъёма дросселя."],
+        P0121: ["Недостоверный сигнал датчика положения дросселя (TPS)", "Грязная дроссельная заслонка, сбита адаптация, износ ДПДЗ."],
+        P0128: ["Температура ОЖ ниже температуры открытия термостата", "Заклинил термостат в открытом положении — двигатель недогревается."],
+        P0130: ["Неисправность цепи первого датчика кислорода (Банк 1, Датчик 1)", "Отравление лямбда-зонда, плохой контакт, подсос до датчика."],
+        P0133: ["Медленный отклик первого датчика кислорода (Банк 1, Датчик 1)", "Старение лямбда-зонда, нагар от плохого топлива/масложора."],
+        P0134: ["Нет активности первого датчика кислорода (Банк 1, Датчик 1)", "Обрыв сигнальной цепи, перегорел подогрев, умерла лямбда."],
+        P0135: ["Неисправность цепи нагревателя ДК1 (Банк 1)", "Обрыв спирали подогрева первой лямбды."],
+        P0141: ["Неисправность цепи нагревателя ДК2 (после катализатора)", "Перегорел подогрев второй лямбды или обрыв проводки."],
+        P0170: ["Нарушение топливной коррекции (Банк 1)", "Подсос воздуха, давление топлива, форсунки или ДМРВ."],
+        P0171: ["Слишком бедная смесь (Банк 1) — подсос воздуха / нехватка топлива", "Подсос во впуске, умирающий бензонасос, забитый фильтр, грязный MAF, треснувший шланг ВКГ."],
+        P0172: ["Слишком богатая смесь (Банк 1) — перелив топлива", "Текущие форсунки, завышенное давление топлива, зависший клапан адсорбера, врущий ДМРВ/ДТОЖ."],
+        P0174: ["Слишком бедная смесь (Банк 2)", "Подсос воздуха на впуске, низкое давление топлива, подсос в выпуске."],
+        P0175: ["Слишком богатая смесь (Банк 2)", "Перелив форсунок, неисправность регулятора давления или MAF."],
+        P0190: ["Неисправность датчика давления в топливной рампе", "Датчик давления (GDI/дизель) или его проводка."],
+        P0201: ["Обрыв/неисправность цепи форсунки цилиндра 1", "Сгорела обмотка форсунки, перебит провод."],
+        P0202: ["Обрыв/неисправность цепи форсунки цилиндра 2", "Форсунка 2-го цилиндра или разъём/проводка."],
+        P0203: ["Обрыв/неисправность цепи форсунки цилиндра 3", "Форсунка 3-го цилиндра или разъём/проводка."],
+        P0204: ["Обрыв/неисправность цепи форсунки цилиндра 4", "Форсунка 4-го цилиндра или разъём/проводка."],
+        P0234: ["Передув турбины — давление наддува выше нормы", "Заклинила геометрия турбины/вестгейт, неисправен клапан N75/актуатор."],
+        P0299: ["Недодув турбины — низкое давление наддува", "Дыра в патрубке интеркулера, клин вестгейта, трещина горячей части турбины."],
+        P0300: ["Множественные/случайные пропуски воспламенения (двигатель троит)", "Свечи, катушки, ВВ-провода, подсос воздуха, низкое давление топлива, компрессия."],
+        P0301: ["Пропуски воспламенения в 1-м цилиндре (троит)", "Свеча/катушка 1-го цилиндра, форсунка, падение компрессии."],
+        P0302: ["Пропуски воспламенения во 2-м цилиндре (троит)", "Свеча/катушка 2-го цилиндра, форсунка, падение компрессии."],
+        P0303: ["Пропуски воспламенения в 3-м цилиндре (троит)", "Свеча/катушка 3-го цилиндра, форсунка, падение компрессии."],
+        P0304: ["Пропуски воспламенения в 4-м цилиндре (троит)", "Свеча/катушка 4-го цилиндра, форсунка, падение компрессии."],
+        P0305: ["Пропуски воспламенения в 5-м цилиндре", "Свеча/катушка 5-го цилиндра, форсунка или компрессия."],
+        P0306: ["Пропуски воспламенения в 6-м цилиндре", "Свеча/катушка 6-го цилиндра, форсунка или компрессия."],
+        P0325: ["Неисправность датчика детонации (Банк 1)", "Оборван провод датчика детонации, сам датчик или слабый затяг."],
+        P0335: ["Неисправность цепи датчика положения коленвала (ДПКВ)", "Двигатель может не заводиться или глохнуть на горячую. Проверить ДПКВ и задающий диск."],
+        P0336: ["Помехи/неверный диапазон сигнала ДПКВ", "Налипла стружка на датчик, зазор, погнут зуб репера, умирает ДПКВ."],
+        P0340: ["Неисправность датчика положения распредвала (ДПРВ, Банк 1)", "Датчик Холла распредвала, проводка, сбитые метки ГРМ."],
+        P0341: ["Выход сигнала ДПРВ за допустимые пределы", "Растянутая цепь ГРМ или умирающий датчик распредвала."],
+        P0351: ["Неисправность первичной/вторичной цепи катушки зажигания A (1)", "Пробой катушки, силовой ключ в ЭБУ или окисленный разъём."],
+        P0352: ["Неисправность цепи катушки зажигания B (2)", "Катушка 2-го цилиндра или проводка управления."],
+        P0401: ["Недостаточный поток рециркуляции отработавших газов (EGR)", "Забит сажей клапан EGR или каналы во впускном коллекторе."],
+        P0404: ["Заклинивание / неверный диапазон клапана EGR", "Механический клин клапана EGR, нагар."],
+        P0420: ["Низкая эффективность катализатора (Банк 1)", "Оплавлен/выгорел катализатор, либо умерла вторая лямбда (или утечка до неё)."],
+        P0430: ["Низкая эффективность катализатора (Банк 2)", "Выработка ресурса катализатора второй головки/ряда."],
+        P0441: ["Неверная продувка системы улавливания паров топлива (EVAP)", "Заклинил клапан адсорбера (продувки), слетела трубка."],
+        P0442: ["Малая утечка в системе EVAP", "Неплотно закручена крышка бензобака, трещина в шланге абсорбера."],
+        P0455: ["Крупная утечка в системе EVAP", "Забыли закрутить крышку бака, оторван шланг адсорбера."],
+        P0500: ["Нет сигнала датчика скорости автомобиля (VSS)", "Датчик скорости на КПП, привод или сигнал от блока ABS."],
+        P0505: ["Неисправность системы регулирования холостого хода (РХХ)", "Заклинил регулятор ХХ, сильно загрязнена дроссельная заслонка, подсос воздуха."],
+        P0506: ["Обороты холостого хода ниже заданных", "Грязный дроссель, заклинивший РХХ, подсос или пропуски."],
+        P0507: ["Обороты холостого хода выше заданных", "Подсос воздуха после дросселя, зависший клапан EVAP/ВКГ, неадаптированный дроссель."],
+        P0562: ["Низкое напряжение бортовой сети (ниже ~10.5 В)", "Разряженный АКБ, плохой контакт массы/клемм, умирающий генератор."],
+        P0563: ["Высокое напряжение бортовой сети", "Перезаряд от неисправного реле-регулятора генератора."],
+        P0606: ["Внутренняя ошибка процессора ЭБУ (ECM/PCM)", "Сбой питания ЭБУ, влага в блоке или неисправность самого компьютера."],
+        P0700: ["Запрос индикации неисправности от блока АКПП (TCM)", "Коробка ушла в аварийный режим или пинается — смотрите подробные коды P07xx/P08xx."],
+        P0705: ["Неисправность датчика положения селектора АКПП (ингибитора PRNDL)", "Окислен или сбит переключатель режимов на коробке (машина может не заводиться на P/N)."],
+        P0715: ["Неисправность датчика частоты вращения входного вала АКПП (турбины)", "Стружка на датчике, обрыв провода, проблемы с гидротрансформатором."],
+        P0720: ["Неисправность датчика выходного вала АКПП (OSS)", "Датчик скорости на АКПП, проводка, пробуксовка или отсутствие переключений."],
+        P0730: ["Неверное передаточное отношение в АКПП (пробуксовка)", "Низкий уровень/сгоревшее масло ATF, износ фрикционов, утечка давления в гидроблоке."],
+        P0740: ["Неисправность цепи блокировки гидротрансформатора (TCC)", "Соленоид блокировки «бублика», проводка, износ фрикционной накладки ГДТ."],
+        P0741: ["Заклинивание/пробуксовка муфты блокировки гидротрансформатора", "Износ блокировки ГДТ, падение давления масла или заклинивший клапан в гидроблоке."],
+        P0750: ["Неисправность соленоида переключения A (АКПП)", "Обрыв/КЗ соленоида в поддоне, шлейф проводов АКПП, пинки при переключении."],
+        P0755: ["Неисправность соленоида переключения B (АКПП)", "Соленоид B, внутренняя коса АКПП, грязное масло."],
+        P0841: ["Ошибка датчика давления масла вариатора/АКПП (CVT)", "Проблемы с давлением в конусах вариатора, забит фильтр, износ клапана насоса."],
+        P0868: ["Слишком низкое вторичное давление в вариаторе (CVT)", "Износ редукционного клапана насоса CVT, пробуксовка ремня, грязная жидкость."],
+        P2004: ["Заклинивание заслонок вихревого впускного коллектора (открыты)", "Сломана тяга заслонок, нагар или вакуумный/электропривод."],
+        P2096: ["Слишком бедная смесь после катализатора (Банк 1)", "Подсос воздуха в выхлопной трубе между 1-й и 2-й лямбдой, бедная смесь."],
+        P2135: ["Рассогласование датчиков положения электронной педали/дросселя (A/B)", "Закисла фишка электродросселя, износ потенциометров, машина не реагирует на газ."],
+        P2187: ["Бедная смесь на холостом ходу (Банк 1)", "Часто порвана мембрана КВКГ (PCV), подсос через сальники или впуск."],
+        P2188: ["Богатая смесь на холостом ходу (Банк 1)", "ТНВД течёт в масло (GDI), негерметичные форсунки или клапан EVAP."],
+        P2270: ["Бедный сигнал второго датчика кислорода (Банк 1)", "Утечка выхлопа, умирающий задний датчик кислорода."],
+        C0035: ["Неисправность датчика скорости переднего левого колеса (ABS)", "Оборван провод датчика ABS в арке, грязь/стружка на магнитном кольце ступицы."],
+        C0040: ["Неисправность датчика скорости переднего правого колеса (ABS)", "Датчик ABS правого переднего колеса, ступичный подшипник или проводка."],
+        C0045: ["Неисправность датчика скорости заднего левого колеса (ABS)", "Задний левый датчик ABS, сгнивший разъём или треснувший венец."],
+        C0050: ["Неисправность датчика скорости заднего правого колеса (ABS)", "Задний правый датчик ABS или проводка к блоку ABS/ESP."],
+        C0265: ["Неисправность реле клапанов / питания блока ABS (EBCM)", "Непропай платы блока ABS, перегорел силовой предохранитель, окислена масса."],
+        C1201: ["Сигнал неисправности от ЭБУ двигателя в систему ABS/VSC", "Вторичная ошибка: пока в двигателе есть чек (P-код), ABS/ESP отключает антибукс."],
+        B0001: ["Обрыв или высокое сопротивление цепи фронтальной подушки безопасности водителя", "Перебит подрулевой шлейф (улитка), плохой контакт под рулём."],
+        B0028: ["Неисправность цепи боковой подушки/преднатяжителя пассажира", "Часто сдвигали сиденье и задели жёлтый разъём под креслом."],
+        B1000: ["Внутренний сбой ЭБУ кузова (BCM) или блока SRS", "Просадка АКБ при запуске, требуется проверка питания или перепрошивка."],
+        B2799: ["Ошибка иммобилайзера — нет связи ключа с ЭБУ двигателя", "Села батарейка/чип ключа, слетела антенна на замке зажигания, блокировка сигнализацией."],
+        U0001: ["Ошибка высокоскоростной шины CAN (High Speed CAN Bus)", "Замыкание проводов CAN-H / CAN-L, отвалился один из блоков, вода в разъёме."],
+        U0100: ["Потеряна связь с ЭБУ двигателя (ECM/PCM)", "Нет питания на ЭБУ, сгорело главное реле, обрыв витой пары CAN."],
+        U0101: ["Потеряна связь с блоком управления АКПП (TCM)", "Окислена фишка коробки, сгорел предохранитель TCM, обрыв CAN-шины."],
+        U0121: ["Потеряна связь с блоком ABS / ESP", "Отвалился блок ABS (предохранитель, сгнивший жгут, смерть платы ABS)."],
+        U0140: ["Потеряна связь с блоком кузовной электроники (BCM)", "Проблемы питания BCM или разрыв CAN-шины салона."],
+        U0155: ["Потеряна связь с приборной панелью (IPC)", "Отвал приборки на CAN-шине или скрутка пробега/пайка разъёма панели."]
+      };
+
+      function classifySystem(code) {
+        if (code.startsWith("P07") || code.startsWith("P08") || code.startsWith("P09")) return "Трансмиссия / АКПП (P)";
+        if (code.startsWith("P")) return "Двигатель и ЭСУД (P)";
+        if (code.startsWith("B")) return "Кузов / SRS / Иммо (B)";
+        if (code.startsWith("C")) return "Шасси / ABS / ESP (C)";
+        if (code.startsWith("U")) return "Сеть / Шина CAN (U)";
+        return "Система OBD";
+      }
+
+      function explainDtc(code) {
+        if (DTC_DB[code]) {
+          return {
+            system: classifySystem(code),
+            desc: DTC_DB[code][0],
+            cause: DTC_DB[code][1]
+          };
+        }
+        const prefix = code.slice(0, 3);
+        let desc = "Специфический код производителя (OEM) или редкий системный код.";
+        let cause = "Проверьте проводку, разъёмы и показания смежных датчиков в реальном времени.";
+        if (prefix === "P00" || prefix === "P01" || prefix === "P02") {
+          desc = "Топливоподача, воздух, температура или фазы ГРМ (P00xx–P02xx).";
+          cause = "Проверьте MAF/MAP, лямбда-зонды, давление топлива, герметичность впуска и ДТОЖ.";
+        } else if (prefix === "P03") {
+          desc = "Система зажигания или датчики положения (P03xx).";
+          cause = "Проверьте свечи, катушки, ДПКВ, ДПРВ, датчик детонации и метки ГРМ.";
+        } else if (prefix === "P04") {
+          desc = "Экология: катализатор, EGR или система паров топлива EVAP (P04xx).";
+          cause = "Проверьте клапан EGR, крышку бака, клапан адсорбера и состояние катализатора.";
+        } else if (prefix === "P05") {
+          desc = "Холостой ход, датчик скорости или питание бортсети (P05xx).";
+          cause = "Проверьте дроссельную заслонку, генератор, клеммы АКБ и датчик скорости.";
+        } else if (prefix === "P06") {
+          desc = "Внутренние цепи ЭБУ, питание или реле управления (P06xx).";
+          cause = "Проверьте массы двигателя, главное реле ЭБУ, предохранители и напряжение АКБ.";
+        } else if (prefix === "P07" || prefix === "P08" || prefix === "P09") {
+          desc = "Трансмиссия / АКПП / Вариатор / Сцепление (P07xx–P09xx).";
+          cause = "Проверьте уровень/состояние масла ATF, соленоиды, датчики валов и разъём коробки.";
+        } else if (code.startsWith("B")) {
+          desc = "Кузовная электроника, подушки безопасности SRS, климат или иммобилайзер (B-код).";
+          cause = "Проверьте подрулевой шлейф, разъёмы под сиденьями, блок BCM и ключ зажигания.";
+        } else if (code.startsWith("C")) {
+          desc = "Шасси: тормозная система ABS/ESP, ЭУР или пневмоподвеска (C-код).";
+          cause = "Проверьте датчики скорости колёс, задающие кольца, датчик угла руля и питание ABS.";
+        } else if (code.startsWith("U")) {
+          desc = "Сетевая ошибка обмена данными между блоками (CAN / LIN шина, U-код).";
+          cause = "Проверьте напряжение АКБ, витую пару CAN-шины, окисленные разъёмы и массы блоков.";
+        } else if (code.startsWith("P1") || code.startsWith("P2") || code.startsWith("P3")) {
+          desc = "Расширенный или заводской код двигателя/трансмиссии (" + code + ").";
+          cause = "Часто связан с турбонаддувом, электродросселем, VVT, ТНВД или спецификой марки.";
+        }
+        return { system: classifySystem(code), desc, cause };
+      }
+
+      const PID_DEFS = [
+        { id: "010C", name: "Обороты двигателя", unit: "об/мин", min: 0, max: 7000, defaultOn: true,
+          parse: (b) => Math.round(((b[0] * 256) + b[1]) / 4) },
+        { id: "0105", name: "Температура ОЖ", unit: "°C", min: -20, max: 130, defaultOn: true,
+          parse: (b) => b[0] - 40 },
+        { id: "ATRV", name: "Напряжение ЭБУ/сети", unit: "В", min: 9, max: 16, defaultOn: true, isAt: true },
+        { id: "010D", name: "Скорость авто", unit: "км/ч", min: 0, max: 240, defaultOn: true,
+          parse: (b) => b[0] },
+        { id: "0111", name: "Дроссельная заслонка", unit: "%", min: 0, max: 100, defaultOn: true,
+          parse: (b) => +(b[0] * 100 / 255).toFixed(1) },
+        { id: "010B", name: "Давление впуска (MAP)", unit: "кПа", min: 15, max: 250, defaultOn: true,
+          parse: (b) => b[0] },
+        { id: "0110", name: "Расход воздуха (MAF)", unit: "г/с", min: 0, max: 180, defaultOn: false,
+          parse: (b) => +(((b[0] * 256) + b[1]) / 100).toFixed(2) },
+        { id: "0104", name: "Нагрузка двигателя", unit: "%", min: 0, max: 100, defaultOn: false,
+          parse: (b) => +(b[0] * 100 / 255).toFixed(1) },
+        { id: "0106", name: "Кратк. коррекция (STFT)", unit: "%", min: -25, max: 25, defaultOn: true,
+          parse: (b) => +((b[0] - 128) * 100 / 128).toFixed(1) },
+        { id: "0107", name: "Долг. коррекция (LTFT)", unit: "%", min: -25, max: 25, defaultOn: true,
+          parse: (b) => +((b[0] - 128) * 100 / 128).toFixed(1) }
+      ];
+
+      const PROTO_NAMES = {
+        "0": "Автоопределение (ATSP0)",
+        "1": "SAE J1850 PWM (41.6 кбит/с)",
+        "2": "SAE J1850 VPW (10.4 кбит/с)",
+        "3": "ISO 9141-2 (5-baud init)",
+        "4": "ISO 14230-4 KWP (5-baud init)",
+        "5": "ISO 14230-4 KWP (Fast init)",
+        "6": "ISO 15765-4 CAN (11-bit, 500 кбит/с)",
+        "7": "ISO 15765-4 CAN (29-bit, 500 кбит/с)",
+        "8": "ISO 15765-4 CAN (11-bit, 250 кбит/с)",
+        "9": "ISO 15765-4 CAN (29-bit, 250 кбит/с)",
+        "A": "SAE J1939 CAN (29-bit, 250 кбит/с)"
+      };
+
+      const LS_BG_KEY = "obd_grim_custom_bg_v1";
+      const LS_PIDS_KEY = "obd_grim_selected_pids_v1";
+
+      const bgStage = document.getElementById("bg-stage");
+      const bgMediaWrap = document.getElementById("bg-media-wrap");
+      const customBgImg = document.getElementById("custom-bg-img");
+      const svgSkull = document.getElementById("svg-skull");
+      const bgFileInput = document.getElementById("bg-file-input");
+      const btnResetBg = document.getElementById("btn-reset-bg");
+      const startScreen = document.getElementById("start-screen");
+      const btnLaunch = document.getElementById("btn-launch");
+      const tauntOverlay = document.getElementById("taunt-overlay");
+      const impactOverlay = document.getElementById("impact-overlay");
+      const workspace = document.getElementById("app-workspace");
+
+      let hasCustomBg = false;
+      let launched = false;
+
+      function applyCustomBackground(dataUrl) {
+        if (dataUrl) {
+          customBgImg.src = dataUrl;
+          customBgImg.style.display = "block";
+          svgSkull.style.display = "none";
+          btnResetBg.style.display = "inline-block";
+          hasCustomBg = true;
+        } else {
+          customBgImg.removeAttribute("src");
+          customBgImg.style.display = "none";
+          svgSkull.style.display = "block";
+          btnResetBg.style.display = "none";
+          hasCustomBg = false;
+        }
+      }
+
+      try {
+        const savedBg = localStorage.getItem(LS_BG_KEY);
+        if (savedBg) applyCustomBackground(savedBg);
+      } catch (_) {}
+
+      bgFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const scale = maxDim / Math.max(w, h);
+              w = Math.round(w * scale);
+              h = Math.round(h * scale);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, w, h);
+            const compressed = canvas.toDataURL("image/jpeg", 0.86);
+            applyCustomBackground(compressed);
+            try { localStorage.setItem(LS_BG_KEY, compressed); } catch (_) {}
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      btnResetBg.addEventListener("click", () => {
+        applyCustomBackground(null);
+        bgFileInput.value = "";
+        try { localStorage.removeItem(LS_BG_KEY); } catch (_) {}
+      });
+
+      let cachedVoices = [];
+      function loadVoices() {
+        if ("speechSynthesis" in window) {
+          cachedVoices = window.speechSynthesis.getVoices();
+        }
+      }
+      loadVoices();
+      if ("speechSynthesis" in window && typeof window.speechSynthesis.onvoiceschanged !== "undefined") {
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      function playJawSnapSound(delaySec = 0.21) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === "suspended") ctx.resume();
+
+        const t0 = ctx.currentTime + delaySec;
+
+        const bufLen = Math.floor(ctx.sampleRate * 0.06);
+        const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.008));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuf;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(2150, t0);
+        bp.Q.setValueAtTime(2.8, t0);
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.setValueAtTime(750, t0);
+
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(1.65, t0);
+        noiseGain.gain.exponentialRampToValueAtTime(0.01, t0 + 0.055);
+
+        noise.connect(bp).connect(hp).connect(noiseGain).connect(ctx.destination);
+        noise.start(t0);
+
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(420, t0);
+        osc.frequency.exponentialRampToValueAtTime(58, t0 + 0.065);
+
+        const oscGain = ctx.createGain();
+        oscGain.gain.setValueAtTime(1.15, t0);
+        oscGain.gain.exponentialRampToValueAtTime(0.005, t0 + 0.07);
+
+        osc.connect(oscGain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.075);
+
+        const clickOsc = ctx.createOscillator();
+        clickOsc.type = "square";
+        clickOsc.frequency.setValueAtTime(3800, t0);
+        clickOsc.frequency.exponentialRampToValueAtTime(900, t0 + 0.012);
+        const clickGain = ctx.createGain();
+        clickGain.gain.setValueAtTime(0.42, t0);
+        clickGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.014);
+        clickOsc.connect(clickGain).connect(ctx.destination);
+        clickOsc.start(t0);
+        clickOsc.stop(t0 + 0.016);
+      }
+
+      function speakBrutalTaunt(onDone) {
+        let finished = false;
+        const finishOnce = () => {
+          if (finished) return;
+          finished = true;
+          onDone();
+        };
+
+        const fallbackTimer = setTimeout(finishOnce, 2200);
+
+        if (!("speechSynthesis" in window)) {
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance("А, обосрался?");
+          utter.lang = "ru-RU";
+          utter.pitch = 0.12;
+          utter.rate = 0.78;
+          utter.volume = 1.0;
+
+          const voices = window.speechSynthesis.getVoices().length
+            ? window.speechSynthesis.getVoices()
+            : cachedVoices;
+          const ruVoices = voices.filter(v => (v.lang || "").toLowerCase().startsWith("ru"));
+          if (ruVoices.length) {
+            const male = ruVoices.find(v => /pavel|dmitr|maxim|yuri|alex|artem|male/i.test(v.name));
+            utter.voice = male || ruVoices[0];
+          }
+
+          utter.onend = () => {
+            clearTimeout(fallbackTimer);
+            setTimeout(finishOnce, 220);
+          };
+          utter.onerror = () => {
+            clearTimeout(fallbackTimer);
+            setTimeout(finishOnce, 700);
+          };
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
+
+      btnLaunch.addEventListener("click", () => {
+        if (launched) return;
+        launched = true;
+        btnLaunch.style.pointerEvents = "none";
+        btnLaunch.style.opacity = "0";
+        document.getElementById("top-upload-bar").style.opacity = "0";
+
+        if (hasCustomBg) {
+          bgMediaWrap.classList.add("anim-custom-zoom");
+        } else {
+          bgMediaWrap.classList.add("anim-jaw-bite");
+        }
+
+        playJawSnapSound(0.21);
+
+        setTimeout(() => {
+          document.body.classList.add("shaking");
+          impactOverlay.classList.add("flash");
+        }, 195);
+
+        setTimeout(() => {
+          tauntOverlay.classList.add("show");
+          speakBrutalTaunt(() => {
+            tauntOverlay.classList.remove("show");
+            startScreen.classList.add("hidden");
+            bgStage.classList.add("blurred");
+            workspace.classList.add("visible");
+            requestAnimationFrame(() => workspace.classList.add("fade-in"));
+          });
+        }, 290);
+      });
+
+      const rawLogEl = document.getElementById("raw-log");
+      function logRaw(dir, text) {
+        const ts = new Date().toLocaleTimeString("ru-RU", { hour12: false });
+        const line = `[${ts}] ${dir} ${text}`;
+        rawLogEl.textContent += line + "\n";
+        if (rawLogEl.textContent.length > 16000) {
+          rawLogEl.textContent = rawLogEl.textContent.slice(-12000);
+        }
+        rawLogEl.scrollTop = rawLogEl.scrollHeight;
+      }
+
+      class DemoECU {
+        constructor() {
+          this.proto = "6";
+          this.dtcsActive = ["P0300", "P0171", "P0700"];
+          this.dtcsPending = ["P0420"];
+          this.dtcsPermanent = ["U0100"];
+          this.tStart = performance.now();
+        }
+        async send(cmd) {
+          const c = cmd.trim().toUpperCase();
+          await new Promise(r => setTimeout(r, 22 + Math.random() * 24));
+          if (c === "ATZ") return "ELM327 v1.5 (GRIM SIM)";
+          if (c === "ATI") return "ELM327 v1.5";
+          if (/^AT(E0|L0|S0|H0|AT2|ST|D|WS)/.test(c)) return "OK";
+          if (c.startsWith("ATSP")) {
+            this.proto = c.slice(4) === "0" ? "6" : c.slice(4);
+            return "OK";
+          }
+          if (c === "ATDPN") return "A" + this.proto;
+          if (c === "ATDP") return "AUTO, " + (PROTO_NAMES[this.proto] || "ISO 15765-4 (CAN 11/500)");
+          if (c === "ATRV") {
+            const v = (13.8 + Math.sin(performance.now() / 1500) * 0.25).toFixed(1);
+            return v + "V";
+          }
+          if (c === "0100") return "4100BE3FA813";
+          if (c === "0120") return "412080018001";
+          if (c === "0140") return "414040000000";
+
+          const sec = (performance.now() - this.tStart) / 1000;
+          const rpm = Math.round(780 + Math.sin(sec * 1.4) * 95 + Math.max(0, Math.sin(sec * 0.35)) * 1850);
+          const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).toUpperCase().padStart(2, "0");
+
+          if (c === "010C") {
+            const raw = rpm * 4;
+            return "410C" + hex2(raw >> 8) + hex2(raw & 0xFF);
+          }
+          if (c === "0105") {
+            const temp = Math.min(92, Math.round(78 + sec * 0.35));
+            return "4105" + hex2(temp + 40);
+          }
+          if (c === "010D") {
+            const spd = rpm > 1200 ? Math.round((rpm - 1100) / 35) : 0;
+            return "410D" + hex2(spd);
+          }
+          if (c === "0111") {
+            const thr = Math.min(85, 13 + (rpm - 750) / 48);
+            return "4111" + hex2(thr * 255 / 100);
+          }
+          if (c === "010B") {
+            const map = Math.min(102, 31 + (rpm - 750) / 40);
+            return "410B" + hex2(map);
+          }
+          if (c === "0110") {
+            const maf = Math.round((2.6 + (rpm - 750) / 140) * 100);
+            return "4110" + hex2(maf >> 8) + hex2(maf & 0xFF);
+          }
+          if (c === "0104") {
+            const load = Math.min(95, 22 + (rpm - 750) / 42);
+            return "4104" + hex2(load * 255 / 100);
+          }
+          if (c === "0106") {
+            const stft = 128 + Math.round(Math.sin(sec * 2.1) * 7);
+            return "4106" + hex2(stft);
+          }
+          if (c === "0107") {
+            const ltft = 128 + 11;
+            return "4107" + hex2(ltft);
+          }
+
+          if (c === "03") return this.encodeDtcs("43", this.dtcsActive);
+          if (c === "07") return this.encodeDtcs("47", this.dtcsPending);
+          if (c === "0A") return this.encodeDtcs("4A", this.dtcsPermanent);
+          if (c === "04") {
+            this.dtcsActive = [];
+            this.dtcsPending = [];
+            return "44";
+          }
+          return "NO DATA";
+        }
+        encodeDtcs(svc, list) {
+          if (!list.length) return svc + "00";
+          const countHex = list.length.toString(16).toUpperCase().padStart(2, "0");
+          const mapLet = { P: 0, C: 1, B: 2, U: 3 };
+          const body = list.map(code => {
+            const firstNibble = (mapLet[code[0]] << 2) | parseInt(code[1], 10);
+            return firstNibble.toString(16).toUpperCase() + code.slice(2);
+          }).join("");
+          return svc + countHex + body;
+        }
+      }
+
+      class OBDManager {
+        constructor() {
+          this.mode = null;
+          this.connected = false;
+          this.protoCode = "0";
+          this.isCan = true;
+          this.adapterInfo = "";
+          this.baud = "";
+          this.latencies = [];
+          this.supportedPids = new Set(["0104","0105","0106","0107","010B","010C","010D","0110","0111","ATRV"]);
+
+          this.serialPort = null;
+          this.serialReader = null;
+          this.serialWriter = null;
+          this.rxBuffer = "";
+          this.pendingResolve = null;
+
+          this.bleDevice = null;
+          this.bleWriteChar = null;
+          this.bleNotifyChar = null;
+          this.bleWriteWithResp = true;
+
+          this.demoEcu = null;
+          this.queue = Promise.resolve();
+        }
+
+        enqueue(fn) {
+          const p = this.queue.then(fn, fn);
+          this.queue = p.catch(() => {});
+          return p;
+        }
+
+        async connectDemo() {
+          await this.disconnect();
+          this.mode = "demo";
+          this.demoEcu = new DemoECU();
+          this.connected = true;
+          this.baud = "Virtual ECU";
+          await this.runAutoInitSequence();
+        }
+
+        async connectSerial(baudChoice = "auto") {
+          if (!("serial" in navigator)) {
+            throw new Error("Web Serial API недоступен в этом браузере. На ПК и свежем Android используйте Google Chrome / Edge (по HTTPS или localhost).");
+          }
+          await this.disconnect();
+          this.serialPort = await navigator.serial.requestPort();
+
+          const baudsToTry = baudChoice === "auto" ? [38400, 115200, 9600] : [parseInt(baudChoice, 10)];
+          let opened = false;
+
+          for (const baud of baudsToTry) {
+            try {
+              setProgress(12, `Проверка USB/COM порта на скорости ${baud} бод...`);
+              await this.serialPort.open({ baudRate: baud });
+              this.mode = "serial";
+              this.connected = true;
+              this.baud = `${baud} бод`;
+              this._startSerialReadLoop();
+
+              const resp = await this.sendCommand("ATZ", 1800);
+              if (resp && (resp.includes("ELM") || resp.includes("OK") || resp.includes("ATZ") || resp.length > 0)) {
+                opened = true;
+                logRaw("SYS", `USB ELM327 ответил на ${baud} бод`);
+                break;
+              }
+              await this._closeSerialOnly();
+            } catch (err) {
+              logRaw("ERR", `Ошибка на ${baud} бод: ${err.message}`);
+              await this._closeSerialOnly();
+            }
+          }
+
+          if (!opened) {
+            throw new Error("ELM327 не ответил на запрос ATZ. Проверьте драйвер, зажигание или выберите скорость вручную.");
+          }
+          await this.runAutoInitSequence();
+        }
+
+        async _closeSerialOnly() {
+          try { if (this.serialReader) { await this.serialReader.cancel(); this.serialReader.releaseLock(); } } catch (_) {}
+          try { if (this.serialWriter) { this.serialWriter.releaseLock(); } } catch (_) {}
+          try { if (this.serialPort) { await this.serialPort.close(); } } catch (_) {}
+          this.serialReader = null;
+          this.serialWriter = null;
+          this.rxBuffer = "";
+          this.connected = false;
+        }
+
+        _startSerialReadLoop() {
+          const decoder = new TextDecoder();
+          this.serialWriter = this.serialPort.writable.getWriter();
+          this.serialReader = this.serialPort.readable.getReader();
+
+          (async () => {
+            try {
+              while (true) {
+                const { value, done } = await this.serialReader.read();
+                if (done) break;
+                if (value) {
+                  this._onIncomingChunk(decoder.decode(value));
+                }
+              }
+            } catch (_) {
+              logRaw("SYS", "Поток чтения Serial завершён");
+            }
+          })();
+        }
+
+        async connectBLE() {
+          if (!("bluetooth" in navigator)) {
+            throw new Error("Web Bluetooth недоступен (требуется Google Chrome / Edge и открытие файла по HTTPS или localhost). На старых Android-магнитолах без поддержки BLE в браузере используйте Демо-режим или запускайте через свежий Chrome.");
+          }
+          await this.disconnect();
+
+          const candidateServices = [
+            "0000fff0-0000-1000-8000-00805f9b34fb",
+            "0000ffe0-0000-1000-8000-00805f9b34fb",
+            "0000ae30-0000-1000-8000-00805f9b34fb",
+            "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+            "e7810a71-73ae-499d-8c15-faa9aef0c3f2"
+          ];
+
+          setProgress(10, "Поиск Bluetooth BLE адаптера ELM327...");
+          this.bleDevice = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+            optionalServices: candidateServices
+          });
+
+          const server = await this.bleDevice.gatt.connect();
+          const services = await server.getPrimaryServices();
+
+          let writeChar = null;
+          let notifyChar = null;
+
+          for (const svc of services) {
+            const chars = await svc.getCharacteristics();
+            for (const ch of chars) {
+              if ((ch.properties.notify || ch.properties.indicate) && !notifyChar) {
+                notifyChar = ch;
+              }
+              if ((ch.properties.writeWithoutResponse || ch.properties.write) && !writeChar) {
+                writeChar = ch;
+              }
+            }
+          }
+
+          if (!writeChar || !notifyChar) {
+            throw new Error("Не найдены GATT-характеристики RX/TX в BLE-адаптере.");
+          }
+
+          this.bleWriteChar = writeChar;
+          this.bleNotifyChar = notifyChar;
+          this.bleWriteWithResp = !writeChar.properties.writeWithoutResponse;
+
+          const decoder = new TextDecoder();
+          await notifyChar.startNotifications();
+          notifyChar.addEventListener("characteristicvaluechanged", (ev) => {
+            this._onIncomingChunk(decoder.decode(ev.target.value));
+          });
+
+          this.mode = "ble";
+          this.connected = true;
+          this.baud = "BLE GATT";
+          this.bleDevice.addEventListener("gattserverdisconnected", () => {
+            logRaw("SYS", "BLE адаптер отключён");
+            this.disconnect();
+          });
+
+          await this.runAutoInitSequence();
+        }
+
+        _onIncomingChunk(str) {
+          this.rxBuffer += str;
+          if (this.rxBuffer.includes(">") && this.pendingResolve) {
+            const res = this.pendingResolve;
+            this.pendingResolve = null;
+            const out = this.rxBuffer;
+            this.rxBuffer = "";
+            res(out);
+          }
+        }
+
+        async sendCommand(cmd, timeoutMs = 1500) {
+          return this.enqueue(async () => {
+            if (!this.connected) throw new Error("Адаптер не подключён");
+            const t0 = performance.now();
+            logRaw(">>", cmd);
+
+            let raw = "";
+            if (this.mode === "demo") {
+              raw = await this.demoEcu.send(cmd);
+            } else {
+              raw = await this._sendHardware(cmd, timeoutMs);
+            }
+
+            const dt = Math.round(performance.now() - t0);
+            this.latencies.push(dt);
+            if (this.latencies.length > 15) this.latencies.shift();
+            updateLatencyUI();
+
+            const cleaned = this._cleanResponse(raw, cmd);
+            logRaw("<<", cleaned || "(пусто)");
+            return cleaned;
+          });
+        }
+
+        async _sendHardware(cmd, timeoutMs) {
+          this.rxBuffer = "";
+          const payload = new TextEncoder().encode(cmd + "\r");
+
+          const waitPromise = new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              if (this.pendingResolve) {
+                this.pendingResolve = null;
+                const partial = this.rxBuffer;
+                this.rxBuffer = "";
+                resolve(partial);
+              }
+            }, timeoutMs);
+
+            this.pendingResolve = (val) => {
+              clearTimeout(timer);
+              resolve(val);
+            };
+          });
+
+          if (this.mode === "serial") {
+            await this.serialWriter.write(payload);
+          } else if (this.mode === "ble") {
+            for (let i = 0; i < payload.length; i += 20) {
+              const slice = payload.slice(i, i + 20);
+              if (this.bleWriteWithResp) {
+                await this.bleWriteChar.writeValue(slice);
+              } else {
+                await this.bleWriteChar.writeValueWithoutResponse(slice);
+              }
+            }
+          }
+          return waitPromise;
+        }
+
+        _cleanResponse(raw, cmd) {
+          return (raw || "")
+            .replace(/>/g, "")
+            .replace(/\r/g, "\n")
+            .split("\n")
+            .map(l => l.trim())
+            .filter(l => l && l.toUpperCase() !== cmd.trim().toUpperCase())
+            .join("\n");
+        }
+
+        async disconnect() {
+          stopLivePolling();
+          this.connected = false;
+          if (this.mode === "serial") {
+            await this._closeSerialOnly();
+          } else if (this.mode === "ble" && this.bleDevice && this.bleDevice.gatt.connected) {
+            this.bleDevice.gatt.disconnect();
+          }
+          this.mode = null;
+          this.demoEcu = null;
+          updateConnectionUI(false);
+        }
+
+        async runAutoInitSequence() {
+          setConnStatus("warn", "Инициализация ELM327...");
+          setProgress(22, "Сброс и ускорение таймингов ELM327 (ATST19 / ATAT2)...");
+
+          const ati = await this.sendCommand("ATI", 1000);
+          this.adapterInfo = ati.split("\n")[0] || "ELM327";
+
+          await this.sendCommand("ATE0", 600);
+          await this.sendCommand("ATL0", 600);
+          await this.sendCommand("ATS0", 600);
+          await this.sendCommand("ATH0", 600);
+          await this.sendCommand("ATAT2", 600);
+          await this.sendCommand("ATST19", 600);
+
+          setProgress(42, "Автоопределение протокола ЭБУ (ATSP0)...");
+          await this.sendCommand("ATSP0", 700);
+
+          let probe = await this.sendCommand("0100", 5500);
+          if (!this._isValidPid0100(probe)) {
+            const fallbackOrder = ["6", "5", "3", "4", "7", "8", "1", "2"];
+            for (let i = 0; i < fallbackOrder.length; i++) {
+              const sp = fallbackOrder[i];
+              setProgress(45 + i * 5, `Подбор протокола: ${PROTO_NAMES[sp]}...`);
+              await this.sendCommand("ATSP" + sp, 600);
+              probe = await this.sendCommand("0100", 3000);
+              if (this._isValidPid0100(probe)) break;
+            }
+          }
+
+          await this.refreshProtocolMeta();
+
+          setProgress(76, "Определение поддерживаемых PID (0100 / 0120 / 0140)...");
+          await this.discoverSupportedPids(probe);
+
+          setProgress(90, "Автоматическое чтение ошибок (Mode 03 / 07 / 0A)...");
+          await runFullDtcScan();
+
+          setProgress(100, "Готово! ЭБУ подключён и просканирован.");
+          setConnStatus("ok", "Подключено к ЭБУ");
+          updateConnectionUI(true);
+        }
+
+        async switchProtocolManual(sp) {
+          if (!this.connected) return;
+          const wasPolling = isPolling;
+          stopLivePolling();
+
+          setConnStatus("warn", `Переключение на протокол ${sp}...`);
+          setProgress(40, `Установка протокола ${PROTO_NAMES[sp] || sp}...`);
+          await this.sendCommand("ATSP" + sp, 800);
+          const probe = await this.sendCommand("0100", 4500);
+          await this.refreshProtocolMeta();
+          await this.discoverSupportedPids(probe);
+          await runFullDtcScan();
+
+          setProgress(100, "Протокол переключён");
+          setConnStatus("ok", "Подключено к ЭБУ");
+          if (wasPolling) startLivePolling();
+        }
+
+        async refreshProtocolMeta() {
+          const dpn = (await this.sendCommand("ATDPN", 600)).replace(/[^0-9A-F]/gi, "");
+          const dp = await this.sendCommand("ATDP", 600);
+          const codeChar = dpn.length ? dpn[dpn.length - 1].toUpperCase() : "0";
+          this.protoCode = codeChar;
+          this.isCan = ["6", "7", "8", "9", "A", "B", "C"].includes(codeChar);
+
+          document.getElementById("txt-proto").textContent =
+            dp ? dp.replace(/^AUTO,\s*/i, "") : (PROTO_NAMES[codeChar] || "OBD-II");
+          document.getElementById("txt-adapter").textContent = `${this.adapterInfo} (${this.baud})`;
+
+          document.querySelectorAll(".proto-chip").forEach(btn => {
+            btn.classList.toggle("active", btn.dataset.sp === codeChar);
+          });
+        }
+
+        _isValidPid0100(resp) {
+          return this._extractHex(resp).includes("4100");
+        }
+
+        _extractHex(resp) {
+          return (resp || "")
+            .split("\n")
+            .filter(l => !/SEARCHING|BUS INIT|STOPPED|UNABLE|NO DATA|ERROR|\?/i.test(l))
+            .map(l => l.replace(/^[0-9A-F]:/i, ""))
+            .join("")
+            .replace(/[^0-9A-F]/gi, "")
+            .toUpperCase();
+        }
+
+        async discoverSupportedPids(firstProbeHex) {
+          this.supportedPids = new Set(["ATRV"]);
+          const blocks = [
+            { cmd: "0100", base: 0x01, pre: firstProbeHex },
+            { cmd: "0120", base: 0x21, pre: null },
+            { cmd: "0140", base: 0x41, pre: null }
+          ];
+
+          for (const blk of blocks) {
+            const raw = blk.pre || await this.sendCommand(blk.cmd, 1200);
+            const hex = this._extractHex(raw);
+            const marker = "41" + blk.cmd.slice(2);
+            const idx = hex.indexOf(marker);
+            if (idx === -1 || hex.length < idx + 12) break;
+
+            const maskHex = hex.slice(idx + 4, idx + 12);
+            const mask = parseInt(maskHex, 16) >>> 0;
+            for (let bit = 0; bit < 32; bit++) {
+              if (mask & (1 << (31 - bit))) {
+                const pidNum = (blk.base + bit).toString(16).toUpperCase().padStart(2, "0");
+                this.supportedPids.add("01" + pidNum);
+              }
+            }
+            if (!(mask & 1)) break;
+          }
+
+          const countSupported = Array.from(this.supportedPids).filter(p => p.startsWith("01")).length;
+          document.getElementById("txt-pid-support").textContent =
+            `Обнаружено поддерживаемых PID: ${countSupported} • Быстрый опрос только выбранных карточек`;
+        }
+
+        async readDtcsByMode(modeHex) {
+          const resp = await this.sendCommand(modeHex, 2500);
+          if (!resp || /NO DATA|UNABLE|ERROR/i.test(resp)) return [];
+          const expectedSvc = (parseInt(modeHex, 16) + 0x40).toString(16).toUpperCase().padStart(2, "0");
+
+          const lines = resp.split("\n")
+            .filter(l => !/SEARCHING|BUS INIT/i.test(l))
+            .map(l => l.replace(/^[0-9A-F]:/i, "").replace(/[^0-9A-F]/gi, "").toUpperCase())
+            .filter(Boolean);
+
+          const fullHex = lines.join("");
+          const codes = new Set();
+
+          let pos = 0;
+          while (pos < fullHex.length) {
+            const idx = fullHex.indexOf(expectedSvc, pos);
+            if (idx === -1) break;
+            let cursor = idx + 2;
+
+            if (this.isCan) {
+              const count = parseInt(fullHex.slice(cursor, cursor + 2), 16) || 0;
+              cursor += 2;
+              for (let i = 0; i < count && cursor + 4 <= fullHex.length; i++) {
+                const pair = fullHex.slice(cursor, cursor + 4);
+                cursor += 4;
+                const decoded = this._decodeDtcPair(pair);
+                if (decoded) codes.add(decoded);
+              }
+            } else {
+              const chunk = fullHex.slice(cursor, cursor + 12);
+              cursor += 12;
+              for (let i = 0; i + 4 <= chunk.length; i += 4) {
+                const pair = chunk.slice(i, i + 4);
+                const decoded = this._decodeDtcPair(pair);
+                if (decoded) codes.add(decoded);
+              }
+            }
+            pos = Math.max(cursor, idx + 2);
+          }
+
+          return Array.from(codes);
+        }
+
+        _decodeDtcPair(hex4) {
+          if (!hex4 || hex4.length < 4 || hex4 === "0000" || hex4 === "FFFF") return null;
+          const b1 = parseInt(hex4.slice(0, 2), 16);
+          if (isNaN(b1)) return null;
+          const typeMap = ["P", "C", "B", "U"];
+          const letter = typeMap[(b1 >> 6) & 0x03];
+          const d2 = (b1 >> 4) & 0x03;
+          const d3 = (b1 & 0x0F).toString(16).toUpperCase();
+          return letter + d2 + d3 + hex4.slice(2, 4);
+        }
+
+        async readPidValue(pidDef) {
+          if (pidDef.isAt) {
+            const raw = await this.sendCommand("ATRV", 700);
+            const m = raw.match(/([\d.]+)/);
+            return m ? parseFloat(m[1]) : null;
+          }
+          const raw = await this.sendCommand(pidDef.id, 750);
+          const hex = this._extractHex(raw);
+          const marker = "41" + pidDef.id.slice(2);
+          const idx = hex.indexOf(marker);
+          if (idx === -1) return null;
+
+          const dataHex = hex.slice(idx + 4);
+          const bytes = [];
+          for (let i = 0; i + 2 <= dataHex.length && bytes.length < 4; i += 2) {
+            bytes.push(parseInt(dataHex.slice(i, i + 2), 16));
+          }
+          if (!bytes.length || isNaN(bytes[0])) return null;
+          return pidDef.parse(bytes);
+        }
+      }
+
+      const obd = new OBDManager();
+
+      function setConnStatus(state, text) {
+        const dot = document.getElementById("dot-conn");
+        dot.className = "dot " + (state || "");
+        document.getElementById("txt-conn").textContent = text;
+      }
+
+      function setProgress(pct, label) {
+        document.getElementById("progress-fill").style.width = `${pct}%`;
+        document.getElementById("txt-progress-pct").textContent = `${pct}%`;
+        if (label) document.getElementById("txt-progress-label").textContent = label;
+      }
+
+      function updateLatencyUI() {
+        if (!obd.latencies.length) return;
+        const avg = Math.round(obd.latencies.reduce((a, b) => a + b, 0) / obd.latencies.length);
+        const hz = (1000 / Math.max(avg, 1)).toFixed(1);
+        document.getElementById("txt-latency").textContent = `${avg} мс (~${hz} зап/с)`;
+      }
+
+      function updateConnectionUI(isConn) {
+        document.getElementById("btn-disconnect").style.display = isConn ? "inline-flex" : "none";
+        document.getElementById("btn-rescan").disabled = !isConn;
+        document.getElementById("btn-clear-dtc").disabled = !isConn;
+        document.getElementById("btn-toggle-poll").disabled = !isConn;
+        if (!isConn) {
+          setConnStatus("", "Отключено");
+          document.getElementById("txt-proto").textContent = "—";
+          document.getElementById("txt-adapter").textContent = "—";
+          document.getElementById("txt-latency").textContent = "—";
+          setProgress(0, "Ожидание подключения адаптера");
+        }
+      }
+
+      const btnFs = document.getElementById("btn-fullscreen");
+      btnFs.addEventListener("click", async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
+      });
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
+        });
+      });
+
+      document.querySelectorAll(".proto-chip").forEach(chip => {
+        chip.addEventListener("click", async () => {
+          if (!obd.connected) {
+            alert("Сначала подключите адаптер или включите Демо-режим.");
+            return;
+          }
+          try {
+            await obd.switchProtocolManual(chip.dataset.sp);
+          } catch (e) {
+            alert("Ошибка переключения протокола: " + e.message);
+          }
+        });
+      });
+
+      document.getElementById("btn-conn-usb").addEventListener("click", async () => {
+        try {
+          const baud = document.getElementById("serial-baud").value;
+          await obd.connectSerial(baud);
+        } catch (err) {
+          setConnStatus("err", "Ошибка USB");
+          setProgress(0, err.message);
+          alert(err.message);
+        }
+      });
+
+      document.getElementById("btn-conn-ble").addEventListener("click", async () => {
+        try {
+          await obd.connectBLE();
+        } catch (err) {
+          setConnStatus("err", "Ошибка BLE");
+          setProgress(0, err.message);
+          alert(err.message);
+        }
+      });
+
+      document.getElementById("btn-conn-demo").addEventListener("click", async () => {
+        await obd.connectDemo();
+      });
+
+      document.getElementById("btn-disconnect").addEventListener("click", async () => {
+        await obd.disconnect();
+      });
+
+      async function runFullDtcScan() {
+        if (!obd.connected) return;
+        const container = document.getElementById("dtc-container");
+        const summary = document.getElementById("txt-scan-summary");
+        summary.textContent = "Быстрое чтение ошибок (Mode 03 / 07 / 0A)...";
+
+        const active = await obd.readDtcsByMode("03");
+        const pending = await obd.readDtcsByMode("07");
+        const permanent = await obd.readDtcsByMode("0A");
+
+        const items = [
+          ...active.map(c => ({ code: c, kind: "active", label: "Активная (Mode 03)" })),
+          ...pending.map(c => ({ code: c, kind: "pending", label: "Отложенная (Mode 07)" })),
+          ...permanent.map(c => ({ code: c, kind: "permanent", label: "Постоянная (Mode 0A)" }))
+        ];
+
+        document.getElementById("badge-dtc-count").textContent = items.length;
+        summary.textContent = `Найдено кодов: ${items.length} (Активных: ${active.length}, Отложенных: ${pending.length}, Постоянных: ${permanent.length})`;
+
+        if (!items.length) {
+          container.innerHTML = `
+            <div class="glass-card empty-state" style="grid-column: 1 / -1;">
+              <strong style="color: var(--accent-ok);">Ошибок не обнаружено</strong>
+              В памяти ЭБУ (Mode 03 / 07 / 0A) кодов неисправностей нет.
+            </div>`;
+          return;
+        }
+
+        container.innerHTML = items.map(it => {
+          const info = explainDtc(it.code);
+          return `
+            <article class="glass-card dtc-card ${it.kind}">
+              <div class="dtc-head">
+                <span class="dtc-code">${it.code}</span>
+                <span class="dtc-tag ${it.kind}">${it.label}</span>
+              </div>
+              <div class="dtc-sys">${info.system}</div>
+              <div class="dtc-desc">${info.desc}</div>
+              <div class="dtc-cause"><strong>Что проверить:</strong> ${info.cause}</div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("btn-rescan").addEventListener("click", async () => {
+        const wasPolling = isPolling;
+        stopLivePolling();
+        await runFullDtcScan();
+        if (wasPolling) startLivePolling();
+      });
+
+      const modalClear = document.getElementById("modal-clear");
+      document.getElementById("btn-clear-dtc").addEventListener("click", () => modalClear.classList.add("open"));
+      document.getElementById("btn-cancel-clear").addEventListener("click", () => modalClear.classList.remove("open"));
+      document.getElementById("btn-confirm-clear").addEventListener("click", async () => {
+        modalClear.classList.remove("open");
+        const wasPolling = isPolling;
+        stopLivePolling();
+        await obd.sendCommand("04", 2000);
+        await runFullDtcScan();
+        if (wasPolling) startLivePolling();
+      });
+
+      let selectedPids = new Set(PID_DEFS.filter(p => p.defaultOn).map(p => p.id));
+      try {
+        const savedPids = JSON.parse(localStorage.getItem(LS_PIDS_KEY) || "null");
+        if (Array.isArray(savedPids) && savedPids.length) {
+          selectedPids = new Set(savedPids);
+        }
+      } catch (_) {}
+
+      const pidSelectorBar = document.getElementById("pid-selector-bar");
+      const metricsGrid = document.getElementById("metrics-grid");
+      const liveValues = {};
+
+      function renderPidSelectorAndGrid() {
+        pidSelectorBar.innerHTML = PID_DEFS.map(p => {
+          const active = selectedPids.has(p.id);
+          return `<button class="pid-toggle ${active ? "active" : ""}" data-pid="${p.id}">
+            <span>${active ? "✓" : "+"}</span> ${p.name}
+          </button>`;
+        }).join("");
+
+        pidSelectorBar.querySelectorAll(".pid-toggle").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.pid;
+            if (selectedPids.has(id)) {
+              if (selectedPids.size > 1) selectedPids.delete(id);
+            } else {
+              selectedPids.add(id);
+            }
+            try { localStorage.setItem(LS_PIDS_KEY, JSON.stringify(Array.from(selectedPids))); } catch (_) {}
+            renderPidSelectorAndGrid();
+          });
+        });
+
+        const activeList = PID_DEFS.filter(p => selectedPids.has(p.id));
+        document.getElementById("badge-pid-count").textContent = activeList.length;
+
+        metricsGrid.innerHTML = activeList.map(p => `
+          <div class="glass-card metric-card" id="card-${p.id}">
+            <div class="metric-name">
+              <span>${p.name}</span>
+              <span class="metric-pid">${p.id}</span>
+            </div>
+            <div class="metric-val-row">
+              <span class="metric-val" id="val-${p.id}">${liveValues[p.id] ?? "—"}</span>
+              <span class="metric-unit">${p.unit}</span>
+            </div>
+            <div class="metric-bar-bg">
+              <div class="metric-bar-fill" id="bar-${p.id}"></div>
+            </div>
+          </div>
+        `).join("");
+      }
+      renderPidSelectorAndGrid();
+
+      let isPolling = false;
+      let pollLoopActive = false;
+
+      function startLivePolling() {
+        if (!obd.connected || isPolling) return;
+        isPolling = true;
+        document.getElementById("btn-toggle-poll").textContent = "Пауза опроса";
+        document.getElementById("btn-toggle-poll").classList.add("primary");
+        if (!pollLoopActive) runPollLoop();
+      }
+
+      function stopLivePolling() {
+        isPolling = false;
+        const btn = document.getElementById("btn-toggle-poll");
+        btn.textContent = "Старт опроса";
+        btn.classList.remove("primary");
+      }
+
+      async function runPollLoop() {
+        pollLoopActive = true;
+        while (isPolling && obd.connected) {
+          const toPoll = PID_DEFS.filter(p =>
+            selectedPids.has(p.id) && (p.isAt || obd.supportedPids.has(p.id))
+          );
+
+          if (!toPoll.length) {
+            await new Promise(r => setTimeout(r, 250));
+            continue;
+          }
+
+          for (const pid of toPoll) {
+            if (!isPolling || !obd.connected) break;
+            try {
+              const val = await obd.readPidValue(pid);
+              if (val !== null) {
+                liveValues[pid.id] = val;
+                const valEl = document.getElementById("val-" + pid.id);
+                const barEl = document.getElementById("bar-" + pid.id);
+                if (valEl) valEl.textContent = val;
+                if (barEl) {
+                  const pct = Math.max(0, Math.min(100, ((val - pid.min) / (pid.max - pid.min)) * 100));
+                  barEl.style.width = pct + "%";
+                }
+              }
+            } catch (_) {}
+          }
+          await new Promise(r => setTimeout(r, 40));
+        }
+        pollLoopActive = false;
+      }
+
+      document.getElementById("btn-toggle-poll").addEventListener("click", () => {
+        if (isPolling) stopLivePolling();
+        else startLivePolling();
+      });
+
+      const refSearch = document.getElementById("ref-search");
+      const refResults = document.getElementById("ref-results");
+      const refCount = document.getElementById("ref-count");
+      const allRefEntries = Object.entries(DTC_DB);
+
+      function renderReference(query = "") {
+        const q = query.trim().toLowerCase();
+        const filtered = q
+          ? allRefEntries.filter(([code, [desc, cause]]) =>
+              code.toLowerCase().includes(q) ||
+              desc.toLowerCase().includes(q) ||
+              cause.toLowerCase().includes(q) ||
+              classifySystem(code).toLowerCase().includes(q)
+            )
+          : allRefEntries;
+
+        refCount.textContent = `Найдено записей в базе: ${filtered.length} из ${allRefEntries.length}`;
+
+        if (!filtered.length) {
+          const up = query.trim().toUpperCase();
+          if (/^[PCBU][0-9A-F]{4}$/.test(up)) {
+            const fb = explainDtc(up);
+            refResults.innerHTML = `
+              <article class="glass-card dtc-card">
+                <div class="dtc-head">
+                  <span class="dtc-code">${up}</span>
+                  <span class="dtc-tag">Авто-расшифровка</span>
+                </div>
+                <div class="dtc-sys">${fb.system}</div>
+                <div class="dtc-desc">${fb.desc}</div>
+                <div class="dtc-cause"><strong>Что проверить:</strong> ${fb.cause}</div>
+              </article>`;
+            return;
+          }
+          refResults.innerHTML = `
+            <div class="glass-card empty-state" style="grid-column: 1 / -1;">
+              <strong>Совпадений не найдено</strong>
+              Попробуйте ввести код целиком (например, <code>P0301</code> или <code>U0100</code>) или симптом.
+            </div>`;
+          return;
+        }
+
+        refResults.innerHTML = filtered.slice(0, 60).map(([code, [desc, cause]]) => `
+          <article class="glass-card dtc-card">
+            <div class="dtc-head">
+              <span class="dtc-code">${code}</span>
+              <span class="dtc-tag">${classifySystem(code).split(" ")[0]}</span>
+            </div>
+            <div class="dtc-sys">${classifySystem(code)}</div>
+            <div class="dtc-desc">${desc}</div>
+            <div class="dtc-cause"><strong>Возможные причины:</strong> ${cause}</div>
+          </article>
+        `).join("");
+      }
+
+      refSearch.addEventListener("input", () => renderReference(refSearch.value));
+      renderReference("");
+
+      document.getElementById("btn-toggle-log").addEventListener("click", () => {
+        const isOpen = rawLogEl.classList.toggle("open");
+        document.getElementById("log-chevron").textContent = isOpen ? "Свернуть ▲" : "Развернуть ▼";
+      });
+    })();
+  </script>
+</body>
+</html>
